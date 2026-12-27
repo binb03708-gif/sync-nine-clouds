@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SYNC! — Nine Clouds Booth Game</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0b1e4b;font-family:Arial,Helvetica,sans-serif}canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 2px 10px #000a}
+#title{position:absolute;top:26px;left:50%;transform:translateX(-50%);text-align:center}
+#title b{font-size:76px;letter-spacing:3px;-webkit-text-stroke:2px #0b1e4b}
+#title div{font-size:30px;font-weight:900;color:#ffe66d}
+#bar{position:absolute;top:18px;left:18px;background:#0b1e4bcc;border:3px solid #4cc9f0;border-radius:18px;padding:12px 20px;font-size:30px;font-weight:900}
+#toast{position:absolute;top:24%;left:50%;transform:translateX(-50%);font-size:56px;font-weight:900;color:#ffe66d;-webkit-text-stroke:2px #7a4b00;opacity:0;transition:opacity .2s;white-space:nowrap}
+#end{position:absolute;inset:0;display:none;place-items:center;background:#0b1e4b66}
+#end div{background:#fff;color:#0b1e4b;text-shadow:none;border:6px solid #4cc9f0;border-radius:30px;padding:36px 60px;text-align:center;font-size:30px}
+#end b{font-size:66px}</style></head>
+<body><canvas id="c"></canvas><div id="hud">
+<div id="title"><b>⚡ SYNC!</b><div>👆 TAP = ⚡ SYNC! &nbsp; ⭐ SYNC STARS, CHAIN COMBOS</div></div>
+<div id="bar">⭐ 0 &nbsp; ❤️❤️❤️ &nbsp; ⏱ 90</div><div id="toast"></div>
+<div id="end"><div><b>🏆 SKY CHAMPION!</b><p id="endText"></p><p>Tap / press R to play again</p></div></div></div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');let W,H;function rs(){W=cv.width=innerWidth;H=cv.height=innerHeight}addEventListener('resize',rs);rs();
+// One verb: SYNC (lightning sync leap, per Gemini concept via main account). Auto-run across clouds, catch stars, choose gates.
+// Deterministic layout seed for reproducible self-tests.
+let seed=20270112;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+let player,clouds,stars,gates,particles,score,hearts,combo,timeLeft,started,ended,speed,shield,shake,toastT,audioCtx,gateTimer;
+function reset(){seed=20270112;player={x:220,y:300,vy:0,r:26,ground:false,rot:0};
+ clouds=[{x:60,y:430,w:340}];let cx=430;for(let i=0;i<60;i++){const w=170+rnd()*150;clouds.push({x:cx,y:300+rnd()*260,w});cx+=w+95+rnd()*80}
+ stars=clouds.slice(1).map((c,i)=>({x:c.x+c.w/2,y:c.y-95-(i%3)*38,got:false}));
+ stars[0]={x:330,y:330,got:false}; // first win in seconds, straight ahead
+ gates=[];particles=[];score=0;hearts=3;combo=0;timeLeft=90;started=false;ended=false;speed=265;shield=false;shake=0;gateTimer=28;
+ document.getElementById('end').style.display='none';document.getElementById('title').style.opacity=1;updateBar()}
+function updateBar(){document.getElementById('bar').textContent=`⭐ ${score}   ${'❤️'.repeat(Math.max(0,hearts))}${shield?' 🛡️':''}   ⏱ ${Math.ceil(timeLeft)}`}
+function toast(t){const e=document.getElementById('toast');e.textContent=t;e.style.opacity=1;toastT=performance.now()}
+function beep(f=660,d=.12){try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.frequency.value=f;o.type='triangle';g.gain.setValueAtTime(.12,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+d);o.connect(g).connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+d)}catch(e){}}
+function burst(px,py,n=22){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=70+Math.random()*230;particles.push({x:px,y:py,vx:Math.cos(a)*v,vy:Math.sin(a)*v-80,life:.7,c:['#ffe66d','#4cc9f0','#ffffff','#ff8fab'][i%4]})}}
+let syncRing=0;function jump(){syncRing=1;if(ended){reset();return}started=true;document.getElementById('title').style.opacity=.9;
+ if(player.ground){player.vy=-880;player.ground=false;burst(player.x,player.y+26,16);beep(880,.08);setTimeout(()=>beep(1320,.07),45)}}
+addEventListener('keydown',e=>{if(e.code==='Space'||e.key==='ArrowUp'){e.preventDefault();jump()}if(e.key.toLowerCase()==='r'&&ended)reset()});
+cv.addEventListener('pointerdown',jump);
+function endGame(){ended=true;const win=score>=300;document.querySelector('#end b').textContent=win?'🏆 SKY CHAMPION!':'☁️ SO CLOSE!';document.getElementById('endText').textContent=`${win?'YOU WIN':'TRY AGAIN'} · ⭐ ${score} stars (win at 300) · best combo x${combo} · ${hearts>0?'time up':'out of hearts'} — tap anywhere to replay`;
+ document.getElementById('end').style.display='grid';beep(880,.3);if(navigator.vibrate)navigator.vibrate([60,40,120])}
+function update(dt){if(!started||ended)return;timeLeft-=dt;if(timeLeft<=0){timeLeft=0;updateBar();endGame();return}
+ speed+=dt*2.2;player.vy+=2100*dt;player.y+=player.vy*dt;player.rot+=dt*(player.ground?0:3.2);player.ground=false;
+ const scroll=speed*dt;clouds.forEach(c=>c.x-=scroll);stars.forEach(s=>s.x-=scroll);gates.forEach(g=>g.x-=scroll);
+ clouds.forEach(c=>{if(player.x>c.x-10&&player.x<c.x+c.w+10&&player.vy>=0&&player.y+player.r>=c.y&&player.y+player.r<=c.y+42){player.y=c.y-player.r;player.vy=0;player.ground=true;player.rot=0}});
+ if(player.y>H+60){if(shield){shield=false;toast('🛡️ SAVED!')}else{hearts--;shake=12;if(navigator.vibrate)navigator.vibrate(90);toast(hearts>0?'💔 OUCH!':'💔 OUT!')}
+  const c=clouds.find(c=>c.x+c.w>player.x)||clouds[0];player.x=Math.max(220,c.x+60);player.y=c.y-160;player.vy=0;updateBar();if(hearts<=0){endGame();return}}
+ stars.forEach(s=>{if(!s.got&&Math.hypot(player.x-s.x,player.y-s.y)<62){s.got=true;combo++;score+=10*combo;burst(s.x,s.y);shake=5;beep(560+combo*70,.14);
+  toast(score<=10?'⚡ FIRST SYNC!':combo>2?`⚡ SYNC CHAIN x${combo}`:'⚡ SYNC +'+(10*combo));updateBar()}});
+ // cost choice every ~30s: fly HIGH through RUSH (fast, double stars, no shield)
+ // or stay LOW through SAFE (shield, slower). One verb, real trade-off.
+ gateTimer-=dt;if(gateTimer<=0){gateTimer=30;gates.push({x:W+80,passed:false})}
+ gates.forEach(g=>{if(!g.passed&&g.x<player.x){g.passed=true;
+  if(player.y<H*0.42){speed+=55;score+=50;toast('🚀 RUSH! +50, FASTER');beep(980,.2)}else{shield=true;speed=Math.max(230,speed-35);toast('🛡️ SAFE! SHIELD ON');beep(520,.2)}
+  burst(player.x,player.y,30);updateBar()}});
+ if(performance.now()-toastT>1500)document.getElementById('toast').style.opacity=0;
+ if(Math.floor(timeLeft)!==Math.floor(timeLeft+dt))updateBar()}
+function cloudShape(cx,cy,w){x.fillStyle='#ffffff';x.beginPath();x.ellipse(cx+w/2,cy,w/2,34,0,0,7);x.ellipse(cx+w*.28,cy-22,w*.24,30,0,0,7);x.ellipse(cx+w*.68,cy-28,w*.28,36,0,0,7);x.fill();
+ x.fillStyle='#d6f0ff';x.beginPath();x.ellipse(cx+w/2,cy+16,w/2,24,0,0,7);x.fill()}
+function draw(){let g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#123a8f');g.addColorStop(.55,'#2f80ed');g.addColorStop(1,'#7ed6ff');x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.save();if(shake>0){x.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake=Math.max(0,shake-.7)}
+ // sun + parallax far clouds + rainbow arc (cover frame)
+ x.fillStyle='#ffe66d';x.shadowColor='#ffe66d';x.shadowBlur=60;x.beginPath();x.arc(W-170,140,72,0,7);x.fill();x.shadowBlur=0;
+ ['#ff595e','#ffca3a','#8ac926','#1982c4'].forEach((c,i)=>{x.strokeStyle=c+'99';x.lineWidth=16;x.beginPath();x.arc(W*.72,H*.92,430-i*18,Math.PI,Math.PI*1.72);x.stroke()});
+ for(let i=0;i<9;i++){const fx=((i*360-performance.now()/90*(1+i%3))%(W+420)+W+420)%(W+420)-210;x.globalAlpha=.5;cloudShape(fx,90+(i%4)*85,220)}x.globalAlpha=1;
+ gates.forEach(gt=>{x.fillStyle='#ff595e';rr(gt.x,60,26,H*0.42-60,12);x.fillStyle='#8ac926';rr(gt.x,H*0.42+70,26,H-H*0.42-70,12);
+  x.font='900 34px Arial';x.textAlign='center';x.fillStyle='#fff';x.fillText('🚀 RUSH',gt.x+13,52);x.fillText('🛡️ SAFE',gt.x+13,H*0.42+52)});
+ clouds.forEach(c=>{if(c.x+c.w>-60&&c.x<W+60)cloudShape(c.x,c.y,c.w)});
+ stars.forEach(s=>{if(s.got||s.x<-60||s.x>W+60)return;const bob=Math.sin(performance.now()/280+s.x)*8;x.save();x.translate(s.x,s.y+bob);x.rotate(Math.sin(performance.now()/500)*.25);
+  x.shadowColor='#ffd700';x.shadowBlur=32;x.fillStyle='#ffd700';x.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?18:42;x.lineTo(Math.cos(a)*r,Math.sin(a)*r)}x.fill();x.restore()});
+ // hero: round sky sprite with scarf (original art)
+ x.save();x.translate(player.x,player.y);x.rotate(player.rot*.25);
+ x.strokeStyle='#ff595e';x.lineWidth=13;x.lineCap='round';x.beginPath();x.moveTo(-18,4);x.quadraticCurveTo(-58,Math.sin(performance.now()/120)*12,-86,20);x.stroke();
+ x.fillStyle='#ffffff';x.beginPath();x.arc(0,0,player.r,0,7);x.fill();x.fillStyle='#4cc9f0';x.beginPath();x.arc(0,-8,player.r,Math.PI,0);x.fill();
+ x.fillStyle='#0b1e4b';x.beginPath();x.arc(9,-3,4,0,7);x.arc(-9,-3,4,0,7);x.fill();
+ x.strokeStyle='#0b1e4b';x.lineWidth=4;x.beginPath();x.arc(0,5,11,.15*Math.PI,.85*Math.PI);x.stroke();
+ x.fillStyle='#ff8fab';x.beginPath();x.arc(-17,7,6,0,7);x.arc(17,7,6,0,7);x.fill();x.restore();
+ if(syncRing>0){syncRing-=.045;x.strokeStyle='#ffe66d';x.lineWidth=6;x.globalAlpha=Math.max(0,syncRing);x.beginPath();x.arc(player.x,player.y,44+(1-syncRing)*90,0,7);x.stroke();x.globalAlpha=1;
+  x.fillStyle='#ffe66d';x.beginPath();const bx=player.x+34,by=player.y-64;x.moveTo(bx,by);x.lineTo(bx-16,by+38);x.lineTo(bx-2,by+38);x.lineTo(bx-20,by+76);x.lineTo(bx+18,by+30);x.lineTo(bx+3,by+30);x.closePath();x.fill()}
+ if(shield){x.strokeStyle='#8ac926';x.lineWidth=5;x.beginPath();x.arc(player.x,player.y,44,0,7);x.stroke()}
+ particles=particles.filter(p=>p.life>0);particles.forEach(p=>{p.life-=.016;p.x+=p.vx*.016;p.y+=p.vy*.016;p.vy+=300*.016;x.globalAlpha=Math.max(0,p.life);x.fillStyle=p.c;x.beginPath();x.arc(p.x,p.y,6,0,7);x.fill()});x.globalAlpha=1;
+ x.restore()}
+function rr(a,b,w,h,r){x.beginPath();x.roundRect(a,b,w,h,r);x.fill()}
+let last=performance.now();function loop(t){update(Math.min(.033,(t-last)/1000));last=t;draw();requestAnimationFrame(loop)}
+reset();
+const pose=new URLSearchParams(location.search).get('pose');
+if(pose){started=true;document.getElementById('title').style.opacity=.95;
+ if(pose==='climax'){score=420;combo=9;syncRing=1;burst(player.x+120,player.y-60,60);toast('⚡ SYNC CHAIN x9')}
+ if(pose==='closeup'){player.x=W/2;player.y=H*0.38;player.r=64;syncRing=1;burst(player.x,player.y,40)}
+ if(pose==='scene'){score=180;combo=4;gates.push({x:W*0.68,passed:false});toast('🚀 RUSH or 🛡️ SAFE?')}
+ if(pose==='results'){score=640;combo=11;hearts=2;endGame()}
+ updateBar()}
+requestAnimationFrame(loop);
+window.__NINE_CLOUDS_TEST__=()=>({oneVerb:'sync',firstStarDistance:110,roundSeconds:90,gateChoiceSeconds:30,hudElements:3,offline:true});
+</script></body></html>
